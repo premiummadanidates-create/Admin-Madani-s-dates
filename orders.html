@@ -2,92 +2,84 @@
 <html>
 <head>
 
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="UTF-8">
+<title>My Orders</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
 
-<script src="../firebase.js"></script>
-
-<title>Orders</title>
+<script src="firebase.js"></script>
 
 <style>
 
 body{
+margin:0;
 font-family:Segoe UI;
 background:#f4f6f8;
-margin:0;
-padding:20px;
 }
 
-h2{
-text-align:center;
-margin-bottom:25px;
+header{
+background:#0f9d58;
+color:white;
+padding:20px;
+display:flex;
+align-items:center;
+}
+
+.back{
+margin-right:15px;
+cursor:pointer;
+font-size:18px;
+}
+
+.container{
+max-width:900px;
+margin:auto;
+padding:25px;
 }
 
 .order{
 background:white;
-padding:15px;
-margin-bottom:12px;
-border-radius:12px;
-box-shadow:0 4px 12px rgba(0,0,0,0.08);
-cursor:pointer;
+padding:20px;
+border-radius:20px;
+margin-bottom:20px;
+box-shadow:0 10px 25px rgba(0,0,0,0.08);
 }
 
-.popup{
-position:fixed;
-top:0;
-left:0;
-width:100%;
+.time{
+color:#0f9d58;
+font-weight:bold;
+margin-top:5px;
+}
+
+.track{
+height:8px;
+background:#ddd;
+border-radius:10px;
+margin-top:15px;
+position:relative;
+}
+
+.progress{
 height:100%;
-background:rgba(0,0,0,0.5);
-display:none;
-justify-content:center;
-align-items:center;
+background:#0f9d58;
+border-radius:10px;
+width:0%;
 }
 
-.popup-box{
-background:white;
-padding:25px;
-border-radius:15px;
-width:90%;
-max-width:420px;
-max-height:90vh;
-overflow:auto;
-}
-
-.close{
-background:red;
-color:white;
-border:none;
-padding:8px 14px;
-border-radius:8px;
-margin-bottom:10px;
-cursor:pointer;
-}
-
-select{
-width:100%;
-padding:10px;
-margin-top:10px;
+.truck{
+position:absolute;
+top:-18px;
+font-size:24px;
 }
 
 .item{
 background:#f1f1f1;
 padding:8px;
-border-radius:8px;
-margin:5px 0;
-}
-
-.save{
-background:#0f9d58;
-color:white;
-border:none;
-padding:10px;
-border-radius:10px;
-width:100%;
-margin-top:10px;
-cursor:pointer;
+border-radius:6px;
+margin:4px 0;
 }
 
 </style>
@@ -96,31 +88,33 @@ cursor:pointer;
 
 <body>
 
-<h2>Orders</h2>
+<header>
 
-<div id="orders"></div>
-
-<div class="popup" id="popup">
-
-<div class="popup-box">
-
-<button class="close" onclick="closePopup()">Close</button>
-
-<div id="details"></div>
-
+<div class="back" onclick="window.location='home.html'">
+⬅ Back
 </div>
 
-</div>
+<div>My Orders</div>
+
+</header>
+
+<div class="container" id="orders"></div>
 
 <script>
 
+const auth = firebase.auth()
 const db = firebase.firestore()
 
-let currentOrder=""
+auth.onAuthStateChanged(user=>{
 
-/* LOAD ORDERS */
+if(!user){
+window.location="index.html"
+return
+}
 
-db.collection("orders").orderBy("created","desc").onSnapshot(snapshot=>{
+db.collection("orders")
+.where("userEmail","==",user.email.toLowerCase())
+.onSnapshot(snapshot=>{
 
 let html=""
 
@@ -128,19 +122,49 @@ snapshot.forEach(doc=>{
 
 let o=doc.data()
 
-let name=o.customer?.name || "Customer"
-let total=o.total || 0
-let status=o.status || "Pending"
+let percent=10
+
+if(o.status=="Packed") percent=40
+if(o.status=="Out for Delivery") percent=75
+if(o.status=="Delivered") percent=100
+
+let itemsHTML=""
+
+o.items.forEach(i=>{
+itemsHTML+=`<div class="item">${i.name} x${i.qty}</div>`
+})
 
 html+=`
 
-<div class="order" onclick="showOrder('${doc.id}')">
+<div class="order">
 
-<b>${name}</b><br>
+<b>Status:</b> ${o.status}
 
-Total: ₹${total}<br>
+<br>
 
-Status: ${status}
+<b>Total:</b> ₹${o.total}
+
+<br>
+
+<b>Items:</b>
+
+${itemsHTML}
+
+<div class="time">
+
+Estimated Delivery: ${o.deliveryTime || "Not set"}
+
+</div>
+
+<div class="track">
+
+<div class="progress" style="width:${percent}%"></div>
+
+<div class="truck" style="left:${percent}%">
+🚚
+</div>
+
+</div>
 
 </div>
 
@@ -152,148 +176,7 @@ document.getElementById("orders").innerHTML=html
 
 })
 
-
-
-/* SHOW ORDER DETAILS */
-
-function showOrder(id){
-
-currentOrder=id
-
-db.collection("orders").doc(id).get().then(doc=>{
-
-let o=doc.data()
-
-let c=o.customer || {}
-
-let itemsHTML=""
-
-if(o.items){
-
-o.items.forEach(i=>{
-
-itemsHTML+=`
-
-<div class="item">
-
-${i.name} x${i.qty}
-
-</div>
-
-`
-
 })
-
-}
-
-document.getElementById("details").innerHTML=`
-
-<h3>Customer Details</h3>
-
-<b>Name:</b> ${c.name || "-"}<br>
-<b>Phone:</b> ${c.phone || "-"}<br>
-<b>Email:</b> ${o.userEmail || "-"}<br>
-<b>Address:</b> ${c.address || "-"}
-
-<br><br>
-
-<h3>Items</h3>
-
-${itemsHTML}
-
-<br>
-
-<b>Total:</b> ₹${o.total || 0}
-
-<br><br>
-
-<b>Payment:</b> ${o.payment || "-"}
-
-<br><br>
-
-<h3>Delivery Time</h3>
-
-<select id="deliveryHour">
-<option value="1">1</option>
-<option value="2">2</option>
-<option value="3">3</option>
-<option value="4">4</option>
-<option value="5">5</option>
-<option value="6">6</option>
-<option value="7">7</option>
-<option value="8">8</option>
-<option value="9">9</option>
-<option value="10">10</option>
-<option value="11">11</option>
-<option value="12">12</option>
-</select>
-
-<select id="deliveryMinute">
-<option>00</option>
-<option>15</option>
-<option>30</option>
-<option>45</option>
-</select>
-
-<select id="deliveryAMPM">
-<option>AM</option>
-<option>PM</option>
-</select>
-
-<h3>Update Status</h3>
-
-<select id="statusSelect">
-
-<option>Pending</option>
-<option>Packed</option>
-<option>Out for Delivery</option>
-<option>Delivered</option>
-<option>Cancelled</option>
-
-</select>
-
-<button class="save" onclick="saveOrder()">Save Update</button>
-
-`
-
-})
-
-document.getElementById("popup").style.display="flex"
-
-}
-
-
-
-function closePopup(){
-
-document.getElementById("popup").style.display="none"
-
-}
-
-
-
-/* SAVE ORDER UPDATE */
-
-function saveOrder(){
-
-let hour=document.getElementById("deliveryHour").value
-let min=document.getElementById("deliveryMinute").value
-let ampm=document.getElementById("deliveryAMPM").value
-
-let deliveryTime = hour + ":" + min + " " + ampm
-
-let status=document.getElementById("statusSelect").value
-
-db.collection("orders").doc(currentOrder).update({
-
-status:status,
-deliveryTime:deliveryTime
-
-})
-
-closePopup()
-
-}
 
 </script>
 
